@@ -5,6 +5,15 @@ import TaskCard from './TaskCard'
 import AddTaskForm from './AddTaskForm'
 import type { Task, TaskCompletion } from '@/lib/types'
 
+function getWeekStart() {
+  const now = new Date()
+  const day = now.getDay()
+  const monday = new Date(now)
+  monday.setDate(now.getDate() - ((day + 6) % 7))
+  monday.setHours(0, 0, 0, 0)
+  return monday
+}
+
 export default function TasksTab() {
   const [tasks, setTasks] = useState<Task[]>([])
   const [completions, setCompletions] = useState<TaskCompletion[]>([])
@@ -22,10 +31,8 @@ export default function TasksTab() {
         fetch('/api/tasks'),
         fetch('/api/completions'),
       ])
-      const tasksData = await tasksRes.json()
-      const completionsData = await completionsRes.json()
-      setTasks(tasksData)
-      setCompletions(completionsData)
+      setTasks(await tasksRes.json())
+      setCompletions(await completionsRes.json())
     } finally {
       setLoading(false)
     }
@@ -38,13 +45,22 @@ export default function TasksTab() {
     ).length
   }
 
+  function getWeekCompletions(taskId: string) {
+    const monday = getWeekStart()
+    return completions.filter(
+      (c) => c.task_id === taskId && new Date(c.completed_at) >= monday
+    ).length
+  }
+
   function handleDone(taskId: string) {
-    const newCompletion: TaskCompletion = {
-      id: crypto.randomUUID(),
-      task_id: taskId,
-      completed_at: new Date().toISOString(),
-    }
-    setCompletions((prev) => [...prev, newCompletion])
+    setCompletions((prev) => [
+      ...prev,
+      { id: crypto.randomUUID(), task_id: taskId, completed_at: new Date().toISOString() },
+    ])
+  }
+
+  function handleDelete(taskId: string) {
+    setTasks((prev) => prev.filter((t) => t.id !== taskId))
   }
 
   return (
@@ -73,8 +89,10 @@ export default function TasksTab() {
               <TaskCard
                 key={task.id}
                 task={task}
-                completionsToday={getTodayCompletions(task.id)}
+                completionCount={getTodayCompletions(task.id)}
+                weeklyCompletionCount={getWeekCompletions(task.id)}
                 onDone={() => handleDone(task.id)}
+                onDelete={() => handleDelete(task.id)}
               />
             ))}
           </div>
